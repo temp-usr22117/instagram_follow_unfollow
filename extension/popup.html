@@ -1,21 +1,159 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Instagram Analyzer</title>
-  <style>
-    body { font-family: Arial, sans-serif; min-width: 300px; max-width: 420px; }
-    #status { font-size: 13px; margin-top: 10px; color: #555; white-space: pre-wrap; }
-    #results { font-size: 14px; margin-top: 10px; white-space: pre-wrap; max-height: 400px; overflow-y: auto; }
-    #scrapeAnalyzeBtn { margin-top: 10px; padding: 8px 16px; font-size: 16px; }
-    #downloadCsvBtn { margin-top: 8px; padding: 6px 12px; font-size: 14px; }
-  </style>
+  <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <h3>Instagram Analyzer</h3>
-  <button id="scrapeAnalyzeBtn">Scrape & Analyze</button>
-  <button id="downloadCsvBtn" disabled>Download CSV</button>
-  <div id="status"></div>
-  <div id="results"></div>
+  <div class="app">
+    <header class="hero">
+      <div class="brand">
+        <div class="brand-icon-wrap">
+          <img src="icon48.png" alt="Follow Scout" class="brand-icon">
+        </div>
+        <div class="brand-text">
+          <h1>Instagram Analyzer</h1>
+          <p class="tagline">Cheerful, local follower insights</p>
+        </div>
+      </div>
+      <span id="statusPill" class="pill pill-idle">Ready</span>
+    </header>
+
+    <section class="control-card">
+      <div class="cta-row">
+        <button id="scrapeAnalyzeBtn" type="button" class="btn-primary">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/>
+            <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>
+          </svg>
+          <span id="scrapeBtnLabel">Scrape &amp; Analyze</span>
+        </button>
+        <button id="cancelBtn" type="button" class="btn-ghost btn-cancel" hidden>Cancel</button>
+      </div>
+
+      <p id="tabHint" class="tab-hint" hidden></p>
+
+      <div id="progressPanel" class="progress-panel" hidden>
+        <div class="steps-row">
+          <span id="stepFollowing" class="step-chip">1. Following</span>
+          <span class="step-arrow" aria-hidden="true">→</span>
+          <span id="stepFollowers" class="step-chip">2. Followers</span>
+          <span id="progressCount" class="progress-count">0 found</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+        <p class="progress-note">You can close this popup anytime — keep your Instagram tab open.</p>
+      </div>
+
+      <div id="statusBanner" class="banner" hidden role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="emptyState" class="empty-card">
+      <div class="empty-illustration" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="32" r="28" fill="url(#igSoft)" />
+          <path d="M24 34c0-4.4 3.6-8 8-8s8 3.6 8 8" stroke="url(#igMain)" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="32" cy="22" r="4.5" stroke="url(#igMain)" stroke-width="2.6"/>
+          <path d="M17 44c2.8-4.2 8.2-6.5 15-6.5s12.2 2.3 15 6.5" stroke="url(#igMain)" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="48" cy="17" r="3" fill="#ff7a45"/>
+          <circle cx="15" cy="21" r="2" fill="#e1306c"/>
+          <defs>
+            <linearGradient id="igSoft" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFE6DF"/>
+              <stop offset="0.5" stop-color="#FCE4F2"/>
+              <stop offset="1" stop-color="#ECE7FF"/>
+            </linearGradient>
+            <linearGradient id="igMain" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FF7A45"/>
+              <stop offset="0.55" stop-color="#E1306C"/>
+              <stop offset="1" stop-color="#833AB4"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <h2>Ready to check your circle?</h2>
+      <ol class="guide-steps">
+        <li><span class="guide-num">1</span>Open your <strong>Instagram profile</strong> page</li>
+        <li><span class="guide-num">2</span>Click <strong>Scrape &amp; Analyze</strong> above</li>
+        <li><span class="guide-num">3</span>Browse insights &amp; export CSV anytime</li>
+      </ol>
+      <p class="privacy-note">Runs 100% locally in your browser — no passwords needed.</p>
+    </section>
+
+    <section id="resultsSection" class="results-section" hidden>
+      <div class="results-header">
+        <div class="profile-meta">
+          <a id="profileLink" class="profile-chip" href="#" target="_blank" rel="noopener noreferrer" title="Open profile on Instagram">@user</a>
+          <span id="scannedWhen" class="scanned-when"></span>
+        </div>
+        <div class="header-actions">
+          <button id="copyListBtn" type="button" class="btn-soft" title="Copy usernames in current tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <span id="copyBtnLabel">Copy</span>
+          </button>
+          <button id="downloadCsvBtn" type="button" class="btn-soft btn-csv" disabled title="Download full comparison as CSV">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="warningBanner" class="banner banner-warn" hidden></div>
+      <div id="changesBanner" class="changes-banner" hidden></div>
+
+      <div class="metrics-primary">
+        <button type="button" class="metric-card metric-rose" data-tab="nonFollowers">
+          <span class="metric-label">Don't follow back</span>
+          <span id="mNonFollowers" class="metric-value">0</span>
+        </button>
+        <button type="button" class="metric-card metric-sky" data-tab="fans">
+          <span class="metric-label">You don't follow back</span>
+          <span id="mFans" class="metric-value">0</span>
+        </button>
+      </div>
+
+      <div class="metrics-secondary">
+        <div class="mini-stat">
+          <span class="mini-label">Following</span>
+          <span id="mFollowing" class="mini-value">0</span>
+        </div>
+        <div class="mini-stat">
+          <span class="mini-label">Followers</span>
+          <span id="mFollowers" class="mini-value">0</span>
+        </div>
+        <button type="button" class="mini-stat mini-stat-btn" data-tab="mutual">
+          <span class="mini-label">Mutual</span>
+          <span id="mMutual" class="mini-value">0</span>
+        </button>
+      </div>
+
+      <div id="tabsRow" class="tabs-row" role="tablist"></div>
+
+      <div class="search-row">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="filterInput" type="search" placeholder="Filter @username…" autocomplete="off" spellcheck="false">
+        </div>
+        <span id="filterCount" class="filter-count"></span>
+      </div>
+
+      <ul id="userList" class="user-list"></ul>
+      <div id="listEmpty" class="list-empty" hidden></div>
+    </section>
+  </div>
   <script src="popup.js"></script>
 </body>
 </html>

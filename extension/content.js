@@ -18,6 +18,7 @@
   const LOADING_MAX_CHECKS = 12;
   const STALL_ROUNDS = 6;               // rounds with nothing new => end of list
   const MAX_SCRAPE_MS = 45 * 60 * 1000; // hard stop for one list
+  const MAX_SAVED_PROFILES = 10;
 
   // First path segments that are Instagram pages, not profiles.
   const RESERVED = new Set([
@@ -31,15 +32,40 @@
   const DIALOG_SELECTOR = "div[role='dialog']";
 
   let running = false;
+  let cancelRequested = false;
+
+  class CancelledError extends Error {
+    constructor() {
+      super('Scan cancelled.');
+      this.name = 'CancelledError';
+    }
+  }
 
   // ---- Helpers ------------------------------------------------------------
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const between = ([min, max]) => min + Math.random() * (max - min);
   const normalizeText = (text) => (text || '').trim().toLowerCase();
 
+  function checkCancelled() {
+    if (cancelRequested) throw new CancelledError();
+  }
+
+  async function sleepCancellable(ms) {
+    const step = 200;
+    let remaining = ms;
+    while (remaining > 0) {
+      checkCancelled();
+      const chunk = Math.min(remaining, step);
+      await sleep(chunk);
+      remaining -= chunk;
+    }
+    checkCancelled();
+  }
+
   async function waitForCondition(checkFn, timeoutMs = 10000, pollMs = 200) {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
+      checkCancelled();
       const value = checkFn();
       if (value) return value;
       await sleep(pollMs);
@@ -51,9 +77,21 @@
     return chrome.storage.local.set({ scanStatus: { ...status, updatedAt: Date.now() } });
   }
 
+  function isValidUsername(name) {
+    return Boolean(name && /^[a-z0-9._]{1,30}$/.test(name) && !/^\.+$/.test(name) && !RESERVED.has(name));
+  }
+
   function getProfileUsernameFromPath() {
-    const match = window.location.pathname.match(/^\/([^/]+)\/?$/);
-    return match ? match[1].toLowerCase() : null;
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    if (segments.length === 0 || segments.length > 2) return null;
+    if (segments.length === 2 && !/^(following|followers)$/i.test(segments[1])) return null;
+    let name;
+    try {
+      name = decodeURIComponent(segments[0]).toLowerCase();
+    } catch (e) {
+      return null;
+    }
+    return isValidUsername(name) ? name : null;
   }
 
   // "/name/", "https://www.instagram.com/name/?x" -> "name"; anything else -> null.
@@ -74,12 +112,58 @@
     } catch (e) {
       return null;
     }
-    if (!/^[a-z0-9._]{1,30}$/.test(name) || /^\.+$/.test(name) || RESERVED.has(name)) return null;
-    return name;
+    return isValidUsername(name) ? name : null;
   }
 
   function profileLinks(root) {
     return Array.from(root.querySelectorAll('a[href]')).filter((a) => usernameFromHref(a.getAttribute('href')));
+  }
+
+  // ---- On-page floating progress pill -------------------------------------
+  let bannerEl = null;
+  function showBanner(text) {
+    if (!document.body) return;
+    if (!bannerEl || !bannerEl.isConnected) {
+      bannerEl = document.createElement('div');
+      Object.assign(bannerEl.style, {
+        position: 'fixed',
+        bottom: '20px',
+        right: '20px',
+        zIndex: '2147483647',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        padding: '10px 16px',
+        borderRadius: '999px',
+        background: 'linear-gradient(135deg, rgba(28, 25, 38, 0.94), rgba(49, 27, 56, 0.94))',
+        color: '#fff',
+        border: '1px solid rgba(255, 138, 101, 0.45)',
+        font: '600 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.28)',
+        pointerEvents: 'none',
+        maxWidth: '360px',
+      });
+      const dot = document.createElement('span');
+      Object.assign(dot.style, {
+        width: '8px',
+        height: '8px',
+        borderRadius: '50%',
+        background: 'linear-gradient(135deg, #ff7a45, #e1306c)',
+        flexShrink: '0',
+      });
+      const label = document.createElement('span');
+      bannerEl.append(dot, label);
+      document.body.appendChild(bannerEl);
+    }
+    const label = bannerEl.lastElementChild;
+    if (label) label.textContent = text;
+  }
+
+  function removeBanner() {
+    if (bannerEl) {
+      bannerEl.remove();
+      bannerEl = null;
+    }
   }
 
   // ---- Opening and closing the list pop-up --------------------------------
@@ -88,6 +172,14 @@
     // dialogs (notification prompts and the like) are ignored.
     const dialogs = Array.from(document.querySelectorAll(DIALOG_SELECTOR)).reverse();
     return dialogs.find((d) => profileLinks(d).length > 0) || dialogs[0] || null;
+  }
+
+  function isLoginDialog(dialog) {
+    if (!dialog || profileLinks(dialog).length > 0) return false;
+    return Boolean(
+      dialog.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"]') ||
+      /\b(log in|sign up)\b/i.test(dialog.textContent || ''),
+    );
   }
 
   function getDialogTitle(dialog) {
@@ -155,24 +247,32 @@
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     }
 
-    await waitForCondition(() => !document.querySelector(DIALOG_SELECTOR), 8000, 200);
-    await sleep(400);
+    await waitForCondition(() => !document.querySelector(DIALOG_SELECTOR), 8000, 200).catch(() => {});
+    await sleep(300);
   }
 
   async function openDialog(username, relationType) {
     await closeDialogIfOpen();
 
     const link = await waitForCondition(() => findRelationshipLink(username, relationType), 15000, 250)
-      .catch(() => {
-        throw new Error(`Couldn't find the "${relationType}" link on the profile. Is this your profile page?`);
+      .catch((err) => {
+        if (err instanceof CancelledError) throw err;
+        throw new Error(`Couldn't find the "${relationType}" link on @${username}'s profile. Open your profile page first.`);
       });
     safeClick(link);
 
-    // Wait until the pop-up shows at least one account.
+    // Wait until the pop-up shows accounts or a login prompt.
     const dialog = await waitForCondition(() => {
       const d = getDialog();
-      return d && profileLinks(d).length > 0 ? d : null;
-    }, 20000, 250).catch(() => {
+      if (!d) return null;
+      if (profileLinks(d).length > 0) return d;
+      if (isLoginDialog(d)) {
+        throw new Error('Please log in to Instagram in this tab first, then run the scan again.');
+      }
+      return null;
+    }, 20000, 250).catch((err) => {
+      if (err instanceof CancelledError) throw err;
+      if (err && /log in/i.test(err.message)) throw err;
       throw new Error(`The ${relationType} list didn't open or stayed empty. Try again in a minute.`);
     });
 
@@ -180,7 +280,9 @@
     await waitForCondition(() => {
       const title = getDialogTitle(getDialog());
       return title === '' || title.includes(relationType);
-    }, 6000, 200).catch(() => {});
+    }, 6000, 200).catch((err) => {
+      if (err instanceof CancelledError) throw err;
+    });
 
     return dialog;
   }
@@ -246,10 +348,7 @@
   // The exact count shown on the profile header, or null when it's missing
   // or abbreviated ("1.2K"). Used to stop early and to flag short lists.
   function readExpectedCount(username, relationType) {
-    const want = `/${username}/${relationType}`;
-    const link = Array.from(document.querySelectorAll('a[href]')).find(
-      (a) => (a.getAttribute('href') || '').toLowerCase().replace(/\/+$/, '') === want,
-    );
+    const link = findRelationshipLink(username, relationType);
     if (!link) return null;
     const titled = link.querySelector('[title]');
     const raw = ((titled && titled.getAttribute('title')) || link.textContent || '').replace(/\s/g, '');
@@ -268,19 +367,22 @@
     cachedScroller = null;
 
     while (Date.now() - started < MAX_SCRAPE_MS) {
+      checkCancelled();
       const active = getDialog() || dialog;
       const scroller = getScrollableListContainer(active);
       const sizeBefore = usernames.size;
       const heightBefore = scroller.scrollHeight;
 
       extractUsernamesFromDialog(active, username).forEach((u) => usernames.add(u));
+      const ofText = expected ? ` of ${expected}` : '';
+      showBanner(`Scanning ${relationType}: ${usernames.size}${ofText} found…`);
       await setStatus({ state: 'running', username, list: relationType, count: usernames.size, expected });
       if (expected && usernames.size >= expected) break;
 
       forceScrollStep(scroller, active);
-      await sleep(between(SCROLL_PAUSE_MS));
+      await sleepCancellable(between(SCROLL_PAUSE_MS));
       for (let i = 0; i < LOADING_MAX_CHECKS && isLoading(active); i += 1) {
-        await sleep(LOADING_WAIT_MS);
+        await sleepCancellable(LOADING_WAIT_MS);
       }
 
       extractUsernamesFromDialog(active, username).forEach((u) => usernames.add(u));
@@ -301,18 +403,21 @@
   }
 
   async function run() {
+    cancelRequested = false;
     const username = getProfileUsernameFromPath();
     if (!username) {
       await setStatus({ state: 'error', message: 'Please open your Instagram profile page first.' });
       return;
     }
 
-    await setStatus({ state: 'running', username, list: 'following', count: 0 });
+    showBanner(`Starting scan for @${username}…`);
     const followingExpected = readExpectedCount(username, 'following');
     const followersExpected = readExpectedCount(username, 'followers');
+    await setStatus({ state: 'running', username, list: 'following', count: 0, expected: followingExpected });
 
     const scrapeList = async (relationType, expected) => {
       if (expected === 0) return []; // nothing to open
+      showBanner(`Opening ${relationType} list…`);
       const dialog = await openDialog(username, relationType);
       const users = await scrapeDialogUsers(dialog, username, relationType, expected);
       await closeDialogIfOpen();
@@ -320,11 +425,16 @@
     };
 
     const following = await scrapeList('following', followingExpected);
-    await setStatus({ state: 'running', username, list: 'followers', count: 0 });
+    checkCancelled();
+    await setStatus({ state: 'running', username, list: 'followers', count: 0, expected: followersExpected });
     const followers = await scrapeList('followers', followersExpected);
+    checkCancelled();
 
     const followersSet = new Set(followers);
+    const followingSet = new Set(following);
     const nonFollowers = following.filter((u) => !followersSet.has(u));
+    const fans = followers.filter((u) => !followingSet.has(u));
+    const mutual = following.filter((u) => followersSet.has(u));
 
     let result = `Total Following: ${following.length}\nTotal Followers: ${followers.length}\nDoesn't Follow You Back: ${nonFollowers.length}\n`;
     const short = [
@@ -340,14 +450,57 @@
       result += '\nEveryone you follow also follows you back!';
     }
 
+    const stored = await chrome.storage.local.get(['previousScans', 'latestAnalysis']);
+    const previousScans = (stored && stored.previousScans && typeof stored.previousScans === 'object')
+      ? { ...stored.previousScans }
+      : {};
+    let previousScan = previousScans[username] || null;
+    if (!previousScan && stored.latestAnalysis && stored.latestAnalysis.username === username) {
+      previousScan = {
+        scannedAt: stored.latestAnalysis.scannedAt,
+        followers: stored.latestAnalysis.followers || [],
+        followersExpected: stored.latestAnalysis.followersExpected ?? null,
+      };
+    }
+
+    const scannedAt = Date.now();
+    previousScans[username] = { scannedAt, followers, followersExpected };
+    // Keep storage bounded to the most recent profiles.
+    const entries = Object.entries(previousScans).sort((a, b) => (b[1].scannedAt || 0) - (a[1].scannedAt || 0));
+    const trimmedScans = Object.fromEntries(entries.slice(0, MAX_SAVED_PROFILES));
+
     await chrome.storage.local.set({
+      previousScans: trimmedScans,
       latestResultText: result,
-      latestAnalysis: { username, scannedAt: Date.now(), following, followers, nonFollowers },
+      latestAnalysis: {
+        username,
+        scannedAt,
+        following,
+        followers,
+        nonFollowers,
+        fans,
+        mutual,
+        followingExpected,
+        followersExpected,
+        previousScan,
+      },
     });
     await setStatus({ state: 'done', username });
   }
 
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (!request || !request.action) return;
+
+    if (request.action === 'cancelScan') {
+      if (running) {
+        cancelRequested = true;
+        sendResponse({ status: 'cancelling' });
+      } else {
+        sendResponse({ status: 'idle' });
+      }
+      return;
+    }
+
     if (request.action !== 'scrapeAndAnalyze') return;
 
     if (running) {
@@ -358,14 +511,21 @@
     sendResponse({ status: 'started' });
 
     run()
-      .catch((error) =>
-        setStatus({
+      .catch(async (error) => {
+        if (error instanceof CancelledError) {
+          await closeDialogIfOpen().catch(() => {});
+          await setStatus({ state: 'cancelled', message: 'Scan cancelled.' });
+          return;
+        }
+        await setStatus({
           state: 'error',
-          message: `Error: ${error && error.message ? error.message : error}`,
-        }),
-      )
+          message: error && error.message ? error.message : String(error),
+        });
+      })
       .finally(() => {
         running = false;
+        cancelRequested = false;
+        removeBanner();
       });
   });
 })();

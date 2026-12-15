@@ -133,22 +133,22 @@
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
-        padding: '10px 16px',
-        borderRadius: '999px',
-        background: 'linear-gradient(135deg, rgba(28, 25, 38, 0.94), rgba(49, 27, 56, 0.94))',
-        color: '#fff',
-        border: '1px solid rgba(255, 138, 101, 0.45)',
-        font: '600 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif',
-        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.28)',
+        padding: '9px 14px',
+        borderRadius: '8px',
+        background: 'rgba(17, 24, 39, 0.94)',
+        color: '#f9fafb',
+        border: '1px solid rgba(255, 255, 255, 0.12)',
+        font: '500 12.5px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif',
+        boxShadow: '0 6px 20px rgba(0, 0, 0, 0.22)',
         pointerEvents: 'none',
-        maxWidth: '360px',
+        maxWidth: '340px',
       });
       const dot = document.createElement('span');
       Object.assign(dot.style, {
-        width: '8px',
-        height: '8px',
+        width: '7px',
+        height: '7px',
         borderRadius: '50%',
-        background: 'linear-gradient(135deg, #ff7a45, #e1306c)',
+        background: '#22c55e',
         flexShrink: '0',
       });
       const label = document.createElement('span');

@@ -15,7 +15,7 @@
         </div>
         <div class="brand-text">
           <h1>Instagram Analyzer</h1>
-          <p class="tagline">Cheerful, local follower insights</p>
+          <p class="tagline">Local follower comparison</p>
         </div>
       </div>
       <span id="statusPill" class="pill pill-idle">Ready</span>
@@ -24,9 +24,9 @@
     <section class="control-card">
       <div class="cta-row">
         <button id="scrapeAnalyzeBtn" type="button" class="btn-primary">
-          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/>
-            <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m21 21-4.3-4.3"/>
           </svg>
           <span id="scrapeBtnLabel">Scrape &amp; Analyze</span>
         </button>
@@ -53,34 +53,19 @@
 
     <section id="emptyState" class="empty-card">
       <div class="empty-illustration" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none">
-          <circle cx="32" cy="32" r="28" fill="url(#igSoft)" />
-          <path d="M24 34c0-4.4 3.6-8 8-8s8 3.6 8 8" stroke="url(#igMain)" stroke-width="2.6" stroke-linecap="round"/>
-          <circle cx="32" cy="22" r="4.5" stroke="url(#igMain)" stroke-width="2.6"/>
-          <path d="M17 44c2.8-4.2 8.2-6.5 15-6.5s12.2 2.3 15 6.5" stroke="url(#igMain)" stroke-width="2.6" stroke-linecap="round"/>
-          <circle cx="48" cy="17" r="3" fill="#ff7a45"/>
-          <circle cx="15" cy="21" r="2" fill="#e1306c"/>
-          <defs>
-            <linearGradient id="igSoft" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FFE6DF"/>
-              <stop offset="0.5" stop-color="#FCE4F2"/>
-              <stop offset="1" stop-color="#ECE7FF"/>
-            </linearGradient>
-            <linearGradient id="igMain" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A45"/>
-              <stop offset="0.55" stop-color="#E1306C"/>
-              <stop offset="1" stop-color="#833AB4"/>
-            </linearGradient>
-          </defs>
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="6" width="36" height="36" rx="10" class="svg-frame"/>
+          <circle cx="24" cy="20" r="5"/>
+          <path d="M14 34c2-4 5.5-6 10-6s8 2 10 6"/>
         </svg>
       </div>
-      <h2>Ready to check your circle?</h2>
+      <h2>No scan data yet</h2>
       <ol class="guide-steps">
         <li><span class="guide-num">1</span>Open your <strong>Instagram profile</strong> page</li>
         <li><span class="guide-num">2</span>Click <strong>Scrape &amp; Analyze</strong> above</li>
-        <li><span class="guide-num">3</span>Browse insights &amp; export CSV anytime</li>
+        <li><span class="guide-num">3</span>Review lists &amp; export CSV</li>
       </ol>
-      <p class="privacy-note">Runs 100% locally in your browser — no passwords needed.</p>
+      <p class="privacy-note">Runs locally in your browser. No credentials stored.</p>
     </section>
 
     <section id="resultsSection" class="results-section" hidden>

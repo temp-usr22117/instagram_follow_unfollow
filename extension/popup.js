@@ -7,15 +7,6 @@
 const STALE_AFTER_MS = 90 * 1000;
 const COMPLETE_RATIO = 0.98;
 
-const AVATAR_GRADIENTS = [
-  'linear-gradient(135deg, #ff7a45, #e1306c)',
-  'linear-gradient(135deg, #e1306c, #833ab4)',
-  'linear-gradient(135deg, #3b82f6, #6366f1)',
-  'linear-gradient(135deg, #10b981, #059669)',
-  'linear-gradient(135deg, #f59e0b, #ef4444)',
-  'linear-gradient(135deg, #ec4899, #8b5cf6)',
-];
-
 const RESERVED_PATHS = new Set([
   'about', 'accounts', 'api', 'ar', 'blog', 'challenge', 'contact', 'developer', 'direct',
   'directory', 'download', 'emails', 'explore', 'graphql', 'help', 'jobs', 'legal', 'lite',
@@ -61,14 +52,6 @@ let copyTimer = null;
 
 function fmt(n) {
   return Number(n || 0).toLocaleString();
-}
-
-function avatarGradient(username) {
-  let hash = 0;
-  for (let i = 0; i < username.length; i += 1) {
-    hash = ((hash << 5) - hash + username.charCodeAt(i)) | 0;
-  }
-  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
 }
 
 function formatWhen(ts) {
@@ -446,7 +429,6 @@ function renderUserList() {
 
     const avatar = document.createElement('span');
     avatar.className = 'avatar';
-    avatar.style.background = avatarGradient(username);
     avatar.textContent = username.slice(0, 1);
 
     const link = document.createElement('a');
@@ -468,7 +450,7 @@ function renderUserList() {
     copyOne.appendChild(createSvgIcon('M9 9h11v11H9z', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'));
     copyOne.addEventListener('click', () => {
       navigator.clipboard.writeText(`@${username}`).then(() => {
-        copyOne.style.color = 'var(--mint-text)';
+        copyOne.style.color = 'var(--ok-text)';
         setTimeout(() => { copyOne.style.color = ''; }, 900);
       }).catch(() => {});
     });
